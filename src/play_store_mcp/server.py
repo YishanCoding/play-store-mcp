@@ -421,6 +421,11 @@ def delete_all_images(*args: Any, **kwargs: Any) -> Any:
     return _tools.delete_all_images(*args, **kwargs)
 
 @mcp.tool()
+@functools.wraps(_tools.replace_images)
+def replace_images(*args: Any, **kwargs: Any) -> Any:
+    return _tools.replace_images(*args, **kwargs)
+
+@mcp.tool()
 @functools.wraps(_tools.get_app_details_info)
 def get_app_details_info(*args: Any, **kwargs: Any) -> Any:
     return _tools.get_app_details_info(*args, **kwargs)

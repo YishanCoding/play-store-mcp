@@ -43,6 +43,7 @@ from play_store_mcp.models import (
     GeneratedApkInfo,
     GrantInfo,
     ImageInfo,
+    ImageSetResult,
     ImageUploadResult,
     InAppProduct,
     InAppProductUpsertResult,
@@ -2749,6 +2750,81 @@ class PlayStoreClient:
                 language=language,
                 image_type=image_type,
                 message=f"Failed to delete all images: {e.reason}",
+                error=str(e),
+            )
+
+    def replace_images(
+        self,
+        package_name: str,
+        language: str,
+        image_type: str,
+        files: list[str],
+        replace: bool = True,
+    ) -> ImageSetResult:
+        """Upload several images in ONE edit and commit once.
+
+        upload_image commits one edit per file, so a language that starts with
+        zero screenshots fails on the first file ("too few screenshots"), and a
+        set is never swapped atomically. Here: optional deleteall, upload every
+        file in order, check the count, then a single commit. Any failure
+        deletes the edit, so the live listing is untouched.
+        """
+        paths = [Path(f) for f in files]
+        if not paths:
+            raise ValueError("files must not be empty")
+        missing = [str(p) for p in paths if not p.is_file()]
+        if missing:
+            raise ValueError(f"files not found: {missing}")
+        self._logger.info(
+            "Replacing image set",
+            package_name=package_name,
+            language=language,
+            image_type=image_type,
+            count=len(paths),
+            replace=replace,
+        )
+        service = self._get_service()
+        edit_id = self._create_edit(package_name)
+        images = service.edits().images()
+        try:
+            if replace:
+                images.deleteall(
+                    packageName=package_name, editId=edit_id, language=language, imageType=image_type
+                ).execute()
+            ids: list[str] = []
+            for p in paths:
+                res = images.upload(
+                    packageName=package_name,
+                    editId=edit_id,
+                    language=language,
+                    imageType=image_type,
+                    media_body=MediaFileUpload(str(p), resumable=True),
+                ).execute()
+                ids.append(res.get("image", {}).get("id", ""))
+            listed = images.list(
+                packageName=package_name, editId=edit_id, language=language, imageType=image_type
+            ).execute().get("images", [])
+            if replace and len(listed) != len(paths):
+                raise RuntimeError(f"edit holds {len(listed)} images, expected {len(paths)}")
+            self._commit_edit(package_name, edit_id)
+            return ImageSetResult(
+                success=True,
+                package_name=package_name,
+                language=language,
+                image_type=image_type,
+                image_ids=ids,
+                count=len(listed),
+                message=f"{'Replaced' if replace else 'Appended'} {len(paths)} {image_type} for {language} in one edit",
+            )
+        except (HttpError, RuntimeError) as e:
+            self._logger.exception("Failed to replace image set", error=str(e))
+            self._delete_edit(package_name, edit_id)
+            return ImageSetResult(
+                success=False,
+                package_name=package_name,
+                language=language,
+                image_type=image_type,
+                message=f"Failed to replace images (edit discarded, live listing unchanged): {getattr(e, 'reason', e)}",
                 error=str(e),
             )
 

@@ -864,6 +864,40 @@ def delete_all_images(
     )
     return result.model_dump()
 
+def replace_images(
+    package_name: str,
+    language: str,
+    image_type: str,
+    files: list[str],
+    replace: bool = True,
+) -> dict[str, Any]:
+    """Upload a whole set of images in one edit with a single commit.
+
+    Use this instead of repeated upload_image calls: upload_image commits per
+    file, which fails for a language starting at zero screenshots and never
+    swaps a set atomically. Images keep the order of files.
+
+    Args:
+        package_name: App package name (e.g., com.example.myapp)
+        language: Language code (e.g., en-US)
+        image_type: Image type (e.g., phoneScreenshots)
+        files: Absolute paths to PNG/JPEG files, in display order
+        replace: True (default) deletes the existing set first in the same edit;
+                 False appends after existing images
+
+    Returns:
+        Result with success, uploaded image IDs and final count
+    """
+    client = get_client()
+    result = client.replace_images(
+        package_name=package_name,
+        language=language,
+        image_type=image_type,
+        files=files,
+        replace=replace,
+    )
+    return result.model_dump()
+
 def get_app_details_info(package_name: str) -> dict[str, Any]:
     """Get app details including default language and developer contact info.
 
