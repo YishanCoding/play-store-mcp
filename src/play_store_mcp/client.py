@@ -45,6 +45,7 @@ from play_store_mcp.models import (
     GeneratedApkInfo,
     GrantInfo,
     ImageInfo,
+    ImageSetResult,
     ImageUploadResult,
     InAppProduct,
     InAppProductUpsertResult,
@@ -84,6 +85,10 @@ if TYPE_CHECKING:
     from googleapiclient._apis.androidpublisher.v3 import AndroidPublisherResource
 
 logger = structlog.get_logger(__name__)
+
+# Play Console 多账号槽位（URL 里的 /u/N/）：浏览器登录了多个 Google 账号时，内部 RPC 要带对应的 X-Goog-AuthUser。
+# 默认 0；Tripo 所在账号是 u/1，用 GPCLI_AUTH_USER=1。
+_CONSOLE_AUTH_USER = os.environ.get("GPCLI_AUTH_USER", "0")
 
 # API scopes required for Play Developer API
 SCOPES = ["https://www.googleapis.com/auth/androidpublisher"]
@@ -2760,6 +2765,81 @@ class PlayStoreClient:
                 error=str(e),
             )
 
+    def replace_images(
+        self,
+        package_name: str,
+        language: str,
+        image_type: str,
+        files: list[str],
+        replace: bool = True,
+    ) -> ImageSetResult:
+        """Upload several images in ONE edit and commit once.
+
+        upload_image commits one edit per file, so a language that starts with
+        zero screenshots fails on the first file ("too few screenshots"), and a
+        set is never swapped atomically. Here: optional deleteall, upload every
+        file in order, check the count, then a single commit. Any failure
+        deletes the edit, so the live listing is untouched.
+        """
+        paths = [Path(f) for f in files]
+        if not paths:
+            raise ValueError("files must not be empty")
+        missing = [str(p) for p in paths if not p.is_file()]
+        if missing:
+            raise ValueError(f"files not found: {missing}")
+        self._logger.info(
+            "Replacing image set",
+            package_name=package_name,
+            language=language,
+            image_type=image_type,
+            count=len(paths),
+            replace=replace,
+        )
+        service = self._get_service()
+        edit_id = self._create_edit(package_name)
+        images = service.edits().images()
+        try:
+            if replace:
+                images.deleteall(
+                    packageName=package_name, editId=edit_id, language=language, imageType=image_type
+                ).execute()
+            ids: list[str] = []
+            for p in paths:
+                res = images.upload(
+                    packageName=package_name,
+                    editId=edit_id,
+                    language=language,
+                    imageType=image_type,
+                    media_body=MediaFileUpload(str(p), resumable=True),
+                ).execute()
+                ids.append(res.get("image", {}).get("id", ""))
+            listed = images.list(
+                packageName=package_name, editId=edit_id, language=language, imageType=image_type
+            ).execute().get("images", [])
+            if replace and len(listed) != len(paths):
+                raise RuntimeError(f"edit holds {len(listed)} images, expected {len(paths)}")
+            self._commit_edit(package_name, edit_id)
+            return ImageSetResult(
+                success=True,
+                package_name=package_name,
+                language=language,
+                image_type=image_type,
+                image_ids=ids,
+                count=len(listed),
+                message=f"{'Replaced' if replace else 'Appended'} {len(paths)} {image_type} for {language} in one edit",
+            )
+        except (HttpError, RuntimeError) as e:
+            self._logger.exception("Failed to replace image set", error=str(e))
+            self._delete_edit(package_name, edit_id)
+            return ImageSetResult(
+                success=False,
+                package_name=package_name,
+                language=language,
+                image_type=image_type,
+                message=f"Failed to replace images (edit discarded, live listing unchanged): {getattr(e, 'reason', e)}",
+                error=str(e),
+            )
+
     # =========================================================================
     # App Details API (edits.details)
     # =========================================================================
@@ -4065,7 +4145,7 @@ class PlayStoreClient:
   const DEV_ID = '{developer_id}';
   const APP_ID = '{app_id}';
   const API_KEY = 'AIzaSyBAha_rcoO_aGsmiR5fWbNfdOjqT0gXwbk';
-  const httpHeaders = 'Content-Type:application/json+protobuf\\r\\nX-Goog-AuthUser:0\\r\\nAuthorization:' + auth + '\\r\\nX-Goog-Api-Key:' + API_KEY + '\\r\\n';
+  const httpHeaders = 'Content-Type:application/json+protobuf\\r\\nX-Goog-AuthUser:{_CONSOLE_AUTH_USER}\\r\\nAuthorization:' + auth + '\\r\\nX-Goog-Api-Key:' + API_KEY + '\\r\\n';
   const url = 'https://playconsolestatsfrontend-pa.clients6.google.com/v1/developers/' + DEV_ID + '/apps/' + APP_ID + '/statspage/time_series?$httpHeaders=' + encodeURIComponent(httpHeaders);
   const body = JSON.stringify({{'1':{{'1':{{'1':DEV_ID}},'2':{{'1':APP_ID}}}},'2':{{'1':{{'1':{start_year},'2':{start_month},'3':{start_day}}},'2':{{'1':{end_year},'2':{end_month},'3':{end_day}}}}},'4':[{{'1':{{'1':{metric_type},'2':1,'3':{count_type},'4':1}},'2':2}}],'5':1,'7':{{'1':{dimensions_js}}}}});
   const resp = await fetch(url, {{method:'POST', body:body, credentials:'include'}});
@@ -4235,7 +4315,7 @@ class PlayStoreClient:
   const DEV_ID = '{developer_id}';
   const APP_ID = '{app_id}';
   const API_KEY = 'AIzaSyBAha_rcoO_aGsmiR5fWbNfdOjqT0gXwbk';
-  const httpHeaders = 'Content-Type:application/json+protobuf\\r\\nX-Goog-AuthUser:0\\r\\nAuthorization:' + auth + '\\r\\nX-Goog-Api-Key:' + API_KEY + '\\r\\n';
+  const httpHeaders = 'Content-Type:application/json+protobuf\\r\\nX-Goog-AuthUser:{_CONSOLE_AUTH_USER}\\r\\nAuthorization:' + auth + '\\r\\nX-Goog-Api-Key:' + API_KEY + '\\r\\n';
   const url = 'https://playconsolestatsfrontend-pa.clients6.google.com/v1/developers/' + DEV_ID + '/apps/' + APP_ID + '/stats/acquisition:getAcquisitionDetailsTableData?$httpHeaders=' + encodeURIComponent(httpHeaders);
   const body = JSON.stringify({{'1':{{'1':{{'1':DEV_ID}},'2':{{'1':APP_ID}}}},'2':{{'1':{{'1':{sy},'2':{sm},'3':{sd}}},'2':{{'1':{ey},'2':{em},'3':{ed}}}}},'3':{{'1':2}},'5':1}});
   const resp = await fetch(url, {{method:'POST', body:body, credentials:'include'}});
@@ -4325,7 +4405,7 @@ class PlayStoreClient:
   const DEV_ID = '{developer_id}';
   const APP_ID = '{app_id}';
   const API_KEY = 'AIzaSyBAha_rcoO_aGsmiR5fWbNfdOjqT0gXwbk';
-  const httpHeaders = 'Content-Type:application/json+protobuf\\r\\nX-Goog-AuthUser:0\\r\\nAuthorization:' + auth + '\\r\\nX-Goog-Api-Key:' + API_KEY + '\\r\\n';
+  const httpHeaders = 'Content-Type:application/json+protobuf\\r\\nX-Goog-AuthUser:{_CONSOLE_AUTH_USER}\\r\\nAuthorization:' + auth + '\\r\\nX-Goog-Api-Key:' + API_KEY + '\\r\\n';
   const url = 'https://playconsolestatsfrontend-pa.clients6.google.com/v1/developers/' + DEV_ID + '/apps/' + APP_ID + '/stats/acquisition:getAcquisitionSummary?$httpHeaders=' + encodeURIComponent(httpHeaders);
   const body = JSON.stringify({{'1':{{'1':{{'1':DEV_ID}},'2':{{'1':APP_ID}}}},'2':{{'1':{{'1':{sy},'2':{sm},'3':{sd}}},'2':{{'1':{ey},'2':{em},'3':{ed}}}}}}});
   const resp = await fetch(url, {{method:'POST', body:body, credentials:'include'}});
@@ -4777,7 +4857,7 @@ class PlayStoreClient:
   const hashBuffer = await crypto.subtle.digest('SHA-1', msgBuffer);
   const sha1 = Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
   const auth = 'SAPISIDHASH ' + ts + '_' + sha1;
-  const httpHeaders = 'Content-Type:application/json+protobuf\\r\\nX-Goog-AuthUser:0\\r\\nAuthorization:' + auth + '\\r\\nX-Goog-Api-Key:{self._CONSOLE_API_KEY}\\r\\n';
+  const httpHeaders = 'Content-Type:application/json+protobuf\\r\\nX-Goog-AuthUser:{_CONSOLE_AUTH_USER}\\r\\nAuthorization:' + auth + '\\r\\nX-Goog-Api-Key:{self._CONSOLE_API_KEY}\\r\\n';
   const url = '{url}?$httpHeaders=' + encodeURIComponent(httpHeaders);
   const resp = await fetch(url, {{method: 'POST', body: {json.dumps(body_json)}, credentials: 'include'}});
   const text = await resp.text();

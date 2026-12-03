@@ -295,6 +295,19 @@ class ImageUploadResult(BaseModel):
     error: str | None = Field(None, description="Error details if failed")
 
 
+class ImageSetResult(BaseModel):
+    """Result of replacing/appending a whole set of images in one edit."""
+
+    success: bool = Field(..., description="Whether operation succeeded")
+    package_name: str = Field(..., description="App package name")
+    language: str = Field(..., description="Language code")
+    image_type: str = Field(..., description="Image type")
+    image_ids: list[str] = Field(default_factory=list, description="Uploaded image IDs in upload order")
+    count: int = Field(0, description="Images of this type/language in the committed edit")
+    message: str = Field(..., description="Status message")
+    error: str | None = Field(None, description="Error details if failed")
+
+
 class DeobfuscationFileResult(BaseModel):
     """Result of uploading a deobfuscation (ProGuard/R8) mapping file."""
 

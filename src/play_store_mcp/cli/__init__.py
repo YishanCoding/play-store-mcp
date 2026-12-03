@@ -481,6 +481,9 @@ def _dry_run(spec: ToolSpec, kwargs: dict[str, Any]) -> dict[str, Any]:
     file_path = kwargs.get("file_path")
     if file_path:
         payload["file"] = _file_meta(str(file_path))
+    files = kwargs.get("files")
+    if isinstance(files, list):
+        payload["files"] = [_file_meta(str(f)) for f in files]
     return payload
 
 
