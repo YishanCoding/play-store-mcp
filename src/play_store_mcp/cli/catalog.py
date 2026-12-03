@@ -31,6 +31,7 @@ HIGH_RISK_TOOLS: frozenset[str] = frozenset(
         "delete_grant",
         "delete_image",
         "delete_all_images",
+        "replace_images",
         "delete_in_app_product",
         "delete_subscription",
         "delete_listing",
@@ -97,6 +98,7 @@ _COMMANDS: dict[str, tuple[str, str, str | None]] = {
     "upload_image": ("image", "upload", None),
     "delete_image": ("image", "delete", "image_id"),
     "delete_all_images": ("image", "delete-all", None),
+    "replace_images": ("image", "replace", None),
     "get_app_details_info": ("app-details", "get", None),
     "update_app_details_info": ("app-details", "update", None),
     "get_country_availability": ("country-availability", "get", None),
@@ -166,6 +168,10 @@ _HTTP: dict[str, tuple[str, str]] = {
     "upload_image": (
         "POST",
         "/androidpublisher/v3/applications/{package_name}/edits/images",
+    ),
+    "replace_images": (
+        "POST",
+        "/androidpublisher/v3/applications/{package_name}/edits/listings/{language}/{image_type}",
     ),
 }
 
