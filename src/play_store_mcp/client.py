@@ -84,6 +84,10 @@ if TYPE_CHECKING:
 
 logger = structlog.get_logger(__name__)
 
+# Play Console 多账号槽位（URL 里的 /u/N/）：浏览器登录了多个 Google 账号时，内部 RPC 要带对应的 X-Goog-AuthUser。
+# 默认 0；Tripo 所在账号是 u/1，用 GPCLI_AUTH_USER=1。
+_CONSOLE_AUTH_USER = os.environ.get("GPCLI_AUTH_USER", "0")
+
 # API scopes required for Play Developer API
 SCOPES = ["https://www.googleapis.com/auth/androidpublisher"]
 
@@ -4133,7 +4137,7 @@ class PlayStoreClient:
   const DEV_ID = '{developer_id}';
   const APP_ID = '{app_id}';
   const API_KEY = 'AIzaSyBAha_rcoO_aGsmiR5fWbNfdOjqT0gXwbk';
-  const httpHeaders = 'Content-Type:application/json+protobuf\\r\\nX-Goog-AuthUser:0\\r\\nAuthorization:' + auth + '\\r\\nX-Goog-Api-Key:' + API_KEY + '\\r\\n';
+  const httpHeaders = 'Content-Type:application/json+protobuf\\r\\nX-Goog-AuthUser:{_CONSOLE_AUTH_USER}\\r\\nAuthorization:' + auth + '\\r\\nX-Goog-Api-Key:' + API_KEY + '\\r\\n';
   const url = 'https://playconsolestatsfrontend-pa.clients6.google.com/v1/developers/' + DEV_ID + '/apps/' + APP_ID + '/statspage/time_series?$httpHeaders=' + encodeURIComponent(httpHeaders);
   const body = JSON.stringify({{'1':{{'1':{{'1':DEV_ID}},'2':{{'1':APP_ID}}}},'2':{{'1':{{'1':{start_year},'2':{start_month},'3':{start_day}}},'2':{{'1':{end_year},'2':{end_month},'3':{end_day}}}}},'4':[{{'1':{{'1':{metric_type},'2':1,'3':{count_type},'4':1}},'2':2}}],'5':1,'7':{{'1':{dimensions_js}}}}});
   const resp = await fetch(url, {{method:'POST', body:body, credentials:'include'}});
@@ -4303,7 +4307,7 @@ class PlayStoreClient:
   const DEV_ID = '{developer_id}';
   const APP_ID = '{app_id}';
   const API_KEY = 'AIzaSyBAha_rcoO_aGsmiR5fWbNfdOjqT0gXwbk';
-  const httpHeaders = 'Content-Type:application/json+protobuf\\r\\nX-Goog-AuthUser:0\\r\\nAuthorization:' + auth + '\\r\\nX-Goog-Api-Key:' + API_KEY + '\\r\\n';
+  const httpHeaders = 'Content-Type:application/json+protobuf\\r\\nX-Goog-AuthUser:{_CONSOLE_AUTH_USER}\\r\\nAuthorization:' + auth + '\\r\\nX-Goog-Api-Key:' + API_KEY + '\\r\\n';
   const url = 'https://playconsolestatsfrontend-pa.clients6.google.com/v1/developers/' + DEV_ID + '/apps/' + APP_ID + '/stats/acquisition:getAcquisitionDetailsTableData?$httpHeaders=' + encodeURIComponent(httpHeaders);
   const body = JSON.stringify({{'1':{{'1':{{'1':DEV_ID}},'2':{{'1':APP_ID}}}},'2':{{'1':{{'1':{sy},'2':{sm},'3':{sd}}},'2':{{'1':{ey},'2':{em},'3':{ed}}}}},'3':{{'1':2}},'5':1}});
   const resp = await fetch(url, {{method:'POST', body:body, credentials:'include'}});
@@ -4393,7 +4397,7 @@ class PlayStoreClient:
   const DEV_ID = '{developer_id}';
   const APP_ID = '{app_id}';
   const API_KEY = 'AIzaSyBAha_rcoO_aGsmiR5fWbNfdOjqT0gXwbk';
-  const httpHeaders = 'Content-Type:application/json+protobuf\\r\\nX-Goog-AuthUser:0\\r\\nAuthorization:' + auth + '\\r\\nX-Goog-Api-Key:' + API_KEY + '\\r\\n';
+  const httpHeaders = 'Content-Type:application/json+protobuf\\r\\nX-Goog-AuthUser:{_CONSOLE_AUTH_USER}\\r\\nAuthorization:' + auth + '\\r\\nX-Goog-Api-Key:' + API_KEY + '\\r\\n';
   const url = 'https://playconsolestatsfrontend-pa.clients6.google.com/v1/developers/' + DEV_ID + '/apps/' + APP_ID + '/stats/acquisition:getAcquisitionSummary?$httpHeaders=' + encodeURIComponent(httpHeaders);
   const body = JSON.stringify({{'1':{{'1':{{'1':DEV_ID}},'2':{{'1':APP_ID}}}},'2':{{'1':{{'1':{sy},'2':{sm},'3':{sd}}},'2':{{'1':{ey},'2':{em},'3':{ed}}}}}}});
   const resp = await fetch(url, {{method:'POST', body:body, credentials:'include'}});
@@ -4801,7 +4805,7 @@ class PlayStoreClient:
   const hashBuffer = await crypto.subtle.digest('SHA-1', msgBuffer);
   const sha1 = Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
   const auth = 'SAPISIDHASH ' + ts + '_' + sha1;
-  const httpHeaders = 'Content-Type:application/json+protobuf\\r\\nX-Goog-AuthUser:0\\r\\nAuthorization:' + auth + '\\r\\nX-Goog-Api-Key:{self._CONSOLE_API_KEY}\\r\\n';
+  const httpHeaders = 'Content-Type:application/json+protobuf\\r\\nX-Goog-AuthUser:{_CONSOLE_AUTH_USER}\\r\\nAuthorization:' + auth + '\\r\\nX-Goog-Api-Key:{self._CONSOLE_API_KEY}\\r\\n';
   const url = '{url}?$httpHeaders=' + encodeURIComponent(httpHeaders);
   const resp = await fetch(url, {{method: 'POST', body: {json.dumps(body)}, credentials: 'include'}});
   const text = await resp.text();
